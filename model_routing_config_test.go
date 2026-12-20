@@ -33,8 +33,8 @@ func TestQARoutingExcludesGLMEmptyResponses(t *testing.T) {
 	}
 
 	qaModels := config.RolePrepend["qa"]
-	if len(qaModels) == 0 || qaModels[0] != "~deepseek/deepseek-v4-flash-latest" {
-		t.Fatalf("QA primary = %v, want ~deepseek/deepseek-v4-flash-latest first", qaModels)
+	if len(qaModels) == 0 || qaModels[0] != "deepseek/deepseek-v4.1-flash-1214" {
+		t.Fatalf("QA primary = %v, want deepseek/deepseek-v4.1-flash-1214 first", qaModels)
 	}
 	if hasModel(qaModels, glmModel) {
 		t.Fatalf("QA candidate list still contains excluded model %s", glmModel)

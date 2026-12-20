@@ -25,45 +25,31 @@ massiveModelPatterns:
 # configuration generation and technical explanation (such as Agent Gateway
 # Protecting-Your-API.md workflows).
 reliableFree:
-  - "dots-studio/dots-3-note-preview:free"
-  - "cohere/north-mini-code:free"
-  - "poolside/laguna-s-2.1:free"
-  - "nvidia/nemotron-3-ultra-550b-a55b:free"
+  - "z-ai/glm-5.3:free"
   - "nvidia/nemotron-3.5-super-vl:free"
   - "google/gemma-4-31b-it:free"
-  - "google/gemma-4-26b-a4b-it:free"
   - "openrouter/free"
 
 # OpenRouter free-model ranking boosts (substring match on model id)
 freeModelScoreBoost:
-  - pattern: "dots-3-note-preview"
+  - pattern: "glm-5.3"
     boost: 10.0
-  - pattern: "north-mini-code"
-    boost: 9.0
-  - pattern: "laguna-s-2.1"
-    boost: 8.5
-  - pattern: "nemotron-3-ultra-550b"
-    boost: 8.0
   - pattern: "nemotron-3.5-super"
-    boost: 7.5
+    boost: 9.0
   - pattern: "gemma-4-31b"
-    boost: 6.0
+    boost: 8.0
 
 trustedScoringNames:
   - google
   - meta
   - nvidia
-  - cohere
-  - poolside
-  - qwen
+  - z-ai
   - deepseek
 
 # Model-name classification heuristics
 modelClassification:
   toolSupportMarkers:
-    - "dots-3"
-    - "north-mini-code"
-    - "laguna"
+    - "glm-5.3"
     - "nemotron"
     - "gemma-4"
     - "llama-3.3"
@@ -80,6 +66,7 @@ modelClassification:
     - "content-safety"
   weakModelMarkers:
     - "-1b-"
+    - "-1.7b-"
     - "-2.6b"
     - "-3b-"
     - "-7b-"
@@ -100,19 +87,10 @@ anthropicResponseModel: "claude-3-5-sonnet-20241022"
 # Disable internal reasoning tokens on OpenRouter free reasoning models so 100%
 # of max_tokens is used for the actual message.content response (0 reasoning_tokens).
 modelExtraBody:
-  dots-studio/dots-3-note-preview:free:
+  z-ai/glm-5.3:free:
     reasoning:
-      enabled: false
-  cohere/north-mini-code:free:
-    reasoning:
-      enabled: false
-  nvidia/nemotron-3-ultra-550b-a55b:free:
-    reasoning:
-      enabled: false
+      effort: "low"
   nvidia/nemotron-3.5-super-vl:free:
-    reasoning:
-      enabled: false
-  poolside/laguna-s-2.1:free:
     reasoning:
       enabled: false
 
@@ -134,3 +112,11 @@ excludeModels:
   - "google/lyria-3-clip-preview"                   # audio model
   - "meta-llama/llama-3.2-1b-instruct:free"         # too small
   - "meta-llama/llama-3.2-3b-instruct:free"         # too small
+  - "dots-studio/dots-3-note-preview:free"            # 404 — free period ended
+  - "cohere/north-mini-code:free"                     # 404 — no endpoints
+  - "poolside/laguna-s-2.1:free"                      # failing on agent tasks
+  - "poolside/laguna-xs-2.1:free"                     # weak/non-chat
+  - "recursive/flint-v1.0:free"                       # empty content on structured config tasks
+  - "liquid/lfm-2.5-2.6b:free"                        # 2.6B — too small for accurate gateway config
+  - "google/lyria-3-pro-preview"                      # audio model
+  - "google/lyria-3-clip-preview"                     # audio model

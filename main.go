@@ -433,9 +433,9 @@ func handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				} else if strings.Contains(targetURL, "cerebras.ai") && mt > 8192 {
 					log.Printf("[CAP] Cerebras max_tokens %.0f → 8192", mt)
 					currentBody["max_tokens"] = float64(8192)
-				} else if strings.Contains(targetURL, "openrouter.ai") && mt > 4096 {
-					log.Printf("[CAP] OpenRouter max_tokens %.0f → 4096", mt)
-					currentBody["max_tokens"] = float64(4096)
+				} else if strings.Contains(targetURL, "openrouter.ai") && mt > 16384 {
+					log.Printf("[CAP] OpenRouter max_tokens %.0f → 16384", mt)
+					currentBody["max_tokens"] = float64(16384)
 				}
 			}
 			outboundBody, _ = json.Marshal(currentBody)

@@ -56,37 +56,34 @@ rolePrepend:
   # so planner/architect/qa use better models instead of looping on minimax:free.
   analyst:
     - "anthropic/claude-haiku-5.5"
-    - "~deepseek/deepseek-v4-flash-latest"
+    - "deepseek/deepseek-v4.1-flash-1214"
     - "cloudflare/llama-3.3-70b"
   polecat:
+    - "deepseek/deepseek-v4.1-flash-1214"
     - "anthropic/claude-haiku-5.5"
-    - "qwen/qwen3-coder-30b-a3b-instruct"
-    - "~deepseek/deepseek-v4-flash-latest"
     - "cloudflare/llama-3.3-70b"
   planner:
+    - "deepseek/deepseek-v4.1-flash-1214"
     - "anthropic/claude-haiku-5.5"
-    - "~deepseek/deepseek-v4-flash-latest"
     - "cloudflare/llama-3.3-70b"
   architect:
+    - "deepseek/deepseek-v4.1-flash-1214"
     - "anthropic/claude-haiku-5.5"
-    - "~deepseek/deepseek-v4-flash-latest"
-    - "minimax/minimax-m3.1-flash"
-    - "minimax/minimax-m3.1-flash:free"
-    - "cloudflare/qwen-2.5-coder-32b"
+    - "cloudflare/llama-3.3-70b"
   tester:
+    - "deepseek/deepseek-v4.1-flash-1214"
     - "anthropic/claude-haiku-5.5"
-    - "~deepseek/deepseek-v4-flash-latest"
     - "cloudflare/llama-3.3-70b"
   qa:
     # Keep the structured-outcome reviewer on DeepSeek; GLM returned empty
     # assistant content for design_review (2026-11-18).
-    - "~deepseek/deepseek-v4-flash-latest"
+    - "deepseek/deepseek-v4.1-flash-1214"
     - "minimax/minimax-m3.1-flash"
     - "anthropic/claude-haiku-5.5"
-    - "cloudflare/qwen-2.5-coder-32b"
+    - "mistralai/mistral-5-flash"
     - "openai/gpt-6-luna" # shared-model last resort, enforced across all tiers
   setup:
-    - "~deepseek/deepseek-v4-flash-latest"
+    - "deepseek/deepseek-v4.1-flash-1214"
     - "anthropic/claude-haiku-5.5"
     - "cloudflare/llama-3.3-70b"
 
@@ -146,6 +143,7 @@ modelClassification:
   openRouterExcluded:
     - "lyria"
     - "liquid"
+    - "content-safety"
   # Cerebras model-name markers treated as budget (tried even for simple requests).
   cerebrasBudgetMarkers:
     - "8b"
@@ -223,23 +221,33 @@ modelExtraBody:
   deepseek/deepseek-v4.1-flash:
     reasoning:
       effort: "none"
-  deepseek/deepseek-v4-flash:
+  deepseek/deepseek-v4.1-flash-1214:
     reasoning:
       effort: "none"
-  "~deepseek/deepseek-v4-flash-latest":
+  z-ai/glm-5.3:free:
     reasoning:
-      effort: "none"
+      effort: "low"
+  nvidia/nemotron-3.5-super-vl:free:
+    reasoning:
+      enabled: false
+  mistralai/mistral-5-flash:
+    reasoning:
+      enabled: false
+  mistralai/mistral-5-nano:
+    reasoning:
+      enabled: false
+  minimax/minimax-m3.1-flash:
+    reasoning:
+      effort: "low"
+  google/gemini-3.6-flash:
+    reasoning:
+      effort: "low"
 
-# Priority 1: Verified working free/paid models (OpenRouter)
+# Priority 1: Verified working free OpenRouter models
 reliableFree:
-  - "minimax/minimax-m3.1-flash:free"
-  - "dots-studio/dots-3-note-preview:free"
-  - "qwen/qwen3.8-27b"
-  - "google/gemma-4-26b-a4b-it:free"
+  - "z-ai/glm-5.3:free"
+  - "nvidia/nemotron-3.5-super-vl:free"
   - "google/gemma-4-31b-it:free"
-  - "poolside/laguna-s-2.1"
-  - "poolside/laguna-xs-2.1"
-  - "cohere/north-mini-code:free"
   - "openrouter/free"
 
 # Priority 2: Reliable NVIDIA NIM models (verified chat/completions 2026-10-20)
@@ -283,7 +291,11 @@ openrouterFreeRouter:
 
 # Models that should be tried even if they are paid (if --allow-paid is set)
 curatedPaid:
-  - "~deepseek/deepseek-v4-flash-latest"     # $0.044 (In) / $0.132 (Out) per 1M — cheapest DeepSeek alias, 1M context
+  - "meta/muse-ember-1.1"       # Intelligence 41, Coding Agent 46; input $0.07 / output $0.35 per 1M; cache $0.002; free period ended 2026-12-15
+  - "deepseek/deepseek-v4.1-flash-1214"  # Intelligence 41, Coding Agent 49; input $0.034 / output $0.50 per 1M; cache $0.011; 1M context
+  - "mistralai/mistral-5-flash"   # Intelligence 40.4, Coding Agent 46; input $0.084 / output $0.24 per 1M; cache $0.01; 1M context, tools + structured output
+  - "mistralai/mistral-5-nano"    # Intelligence 26.6, Coding Agent 30; input $0.042 / output $0.12 per 1M; cache $0.005; 1M context, tools + structured output
+  - "openai/gpt-6-luna"          # last-resort independent reviewer; $0.10 / $0.50 per 1M; used across all tiers
 
 # Models to exclude (broken, deprecated, or rate-limited)
 excludeModels:
