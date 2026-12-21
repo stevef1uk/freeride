@@ -26,7 +26,6 @@ massiveModelPatterns:
 # Protecting-Your-API.md workflows).
 reliableFree:
   - "z-ai/glm-5.3:free"
-  - "nvidia/nemotron-3.5-super-vl:free"
   - "google/gemma-4-31b-it:free"
   - "openrouter/free"
 
@@ -34,8 +33,6 @@ reliableFree:
 freeModelScoreBoost:
   - pattern: "glm-5.3"
     boost: 10.0
-  - pattern: "nemotron-3.5-super"
-    boost: 9.0
   - pattern: "gemma-4-31b"
     boost: 8.0
 
