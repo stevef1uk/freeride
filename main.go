@@ -565,15 +565,7 @@ func handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 					strings.Contains(bodyStr, "maximum context length") ||
 					strings.Contains(bodyStr, "context window")
 
-				lowerBody := strings.ToLower(bodyStr)
-				isInsufficientCredits := strings.Contains(lowerBody, "insufficient credit") ||
-					strings.Contains(lowerBody, "insufficient balance") ||
-					strings.Contains(lowerBody, "insufficient_quota") ||
-					strings.Contains(lowerBody, "out of credit") ||
-					strings.Contains(lowerBody, "rate limit exceeded: free-models-per-day") ||
-					strings.Contains(lowerBody, "openrouter_free_tier_daily")
-
-				if isInsufficientCredits {
+				if isQuotaOrCreditExhausted(resp.StatusCode, bodyStr) {
 					markCustomCooldown(candidate, time.Hour)
 				} else if !isContextError {
 					markCooldown(candidate)
@@ -872,12 +864,36 @@ func translateResponse(body []byte, overrideModel string) []byte {
 	return newBody
 }
 
+// isQuotaOrCreditExhausted reports whether an upstream error indicates exhausted
+// credits, payment required (402), or a daily free-tier allocation limit that
+// warrants a long cooldown instead of 1-minute retries.
+func isQuotaOrCreditExhausted(statusCode int, body string) bool {
+	if statusCode == http.StatusPaymentRequired {
+		return true
+	}
+	lowerBody := strings.ToLower(body)
+	return strings.Contains(lowerBody, "insufficient credit") ||
+		strings.Contains(lowerBody, "insufficient balance") ||
+		strings.Contains(lowerBody, "insufficient_quota") ||
+		strings.Contains(lowerBody, "out of credit") ||
+		strings.Contains(lowerBody, "payment_required") ||
+		strings.Contains(lowerBody, "payment required") ||
+		strings.Contains(lowerBody, "daily free allocation") ||
+		strings.Contains(lowerBody, "rate limit exceeded: free-models-per-day") ||
+		strings.Contains(lowerBody, "openrouter_free_tier_daily")
+}
+
 // upstreamRequestTimeout covers both response headers and the complete body.
 // Reasoning models often acknowledge a request long before the answer is ready.
+// NVIDIA NIM endpoints occasionally stall indefinitely and need a shorter
+// per-attempt timeout so freeride cools them down and falls back before caller
+// timeouts cancel the request.
 func upstreamRequestTimeout(candidate string) time.Duration {
 	timeout := 4 * time.Minute
 	if isLocalOpenAIModelID(candidate) {
 		timeout = 20 * time.Minute
+	} else if isNvidiaNIMModel(candidate) {
+		timeout = 25 * time.Second
 	}
 	if value := os.Getenv("FREERIDE_UPSTREAM_TIMEOUT"); value != "" {
 		if configured, err := time.ParseDuration(value); err == nil && configured > 0 {

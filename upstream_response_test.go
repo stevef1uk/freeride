@@ -19,8 +19,11 @@ func TestUpstreamRequestTimeout(t *testing.T) {
 		want               time.Duration
 	}{
 		{"cloud reasoning default", "openai/gpt-6-luna", "", 4 * time.Minute},
+		{"nvidia nim default", "nvidia/nemotron-3.5-bolt-e4b", "", 25 * time.Second},
+		{"openrouter nvidia free default", "nvidia/nemotron-3.5-super-vl:free", "", 4 * time.Minute},
 		{"local default", "local/timeout-test", "", 20 * time.Minute},
 		{"cloud override", "openai/gpt-6-luna", "90s", 90 * time.Second},
+		{"nvidia nim override", "nvidia/nemotron-3.5-bolt-e4b", "45s", 45 * time.Second},
 		{"local override", "local/timeout-test", "5m", 5 * time.Minute},
 		{"invalid", "openai/gpt-6-luna", "bad", 4 * time.Minute},
 		{"zero", "openai/gpt-6-luna", "0s", 4 * time.Minute},
@@ -30,6 +33,27 @@ func TestUpstreamRequestTimeout(t *testing.T) {
 			t.Setenv("FREERIDE_UPSTREAM_TIMEOUT", tt.value)
 			if got := upstreamRequestTimeout(tt.model); got != tt.want {
 				t.Fatalf("timeout = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestIsQuotaOrCreditExhausted(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		statusCode int
+		body       string
+		want       bool
+	}{
+		{"cerebras 402 payment required", http.StatusPaymentRequired, `{"message":"Payment required to access this resource.","code":"payment_required"}`, true},
+		{"cloudflare 429 daily free allocation", http.StatusTooManyRequests, `{"errors":[{"message":"AiError: you have used up your daily free allocation of 10,000 neurons"}]}`, true},
+		{"openrouter free daily limit", http.StatusTooManyRequests, `rate limit exceeded: free-models-per-day`, true},
+		{"transient 429 rate limit", http.StatusTooManyRequests, `{"error":{"message":"Too many requests, please slow down"}}`, false},
+		{"transient 503", http.StatusServiceUnavailable, `service temporarily unavailable`, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isQuotaOrCreditExhausted(tt.statusCode, tt.body); got != tt.want {
+				t.Fatalf("isQuotaOrCreditExhausted(%d, %q) = %v, want %v", tt.statusCode, tt.body, got, tt.want)
 			}
 		})
 	}
