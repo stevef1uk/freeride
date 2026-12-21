@@ -67,21 +67,21 @@ rolePrepend:
     - "anthropic/claude-haiku-5.5"
     - "cloudflare/llama-3.3-70b"
   architect:
-    - "deepseek/deepseek-v4.1-flash-1214"
     - "anthropic/claude-haiku-5.5"
-    - "cloudflare/llama-3.3-70b"
+    - "openai/gpt-6-luna"
+    - "deepseek/deepseek-v4.1-flash-1214"
   tester:
     - "deepseek/deepseek-v4.1-flash-1214"
     - "anthropic/claude-haiku-5.5"
     - "cloudflare/llama-3.3-70b"
   qa:
-    # Keep the structured-outcome reviewer on DeepSeek; GLM returned empty
-    # assistant content for design_review (2026-11-18).
-    - "deepseek/deepseek-v4.1-flash-1214"
-    - "minimax/minimax-m3.1-flash"
+    # Strong independent reviewer (separate from architect's claude-haiku-5.5
+    # and polecat/planner's deepseek); GLM and minimax-m3.1-flash omitted due
+    # to empty responses / false rejections.
+    - "openai/gpt-6-luna"
     - "anthropic/claude-haiku-5.5"
+    - "deepseek/deepseek-v4.1-flash-1214"
     - "mistralai/mistral-5-flash"
-    - "openai/gpt-6-luna" # shared-model last resort, enforced across all tiers
   setup:
     - "deepseek/deepseek-v4.1-flash-1214"
     - "anthropic/claude-haiku-5.5"
@@ -223,7 +223,7 @@ modelExtraBody:
       effort: "none"
   deepseek/deepseek-v4.1-flash-1214:
     reasoning:
-      effort: "none"
+      effort: "low"
   z-ai/glm-5.3:free:
     reasoning:
       effort: "low"

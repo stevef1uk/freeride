@@ -33,14 +33,14 @@ func TestQARoutingExcludesGLMEmptyResponses(t *testing.T) {
 	}
 
 	qaModels := config.RolePrepend["qa"]
-	if len(qaModels) == 0 || qaModels[0] != "deepseek/deepseek-v4.1-flash-1214" {
-		t.Fatalf("QA primary = %v, want deepseek/deepseek-v4.1-flash-1214 first", qaModels)
+	if len(qaModels) == 0 || qaModels[0] != "openai/gpt-6-luna" {
+		t.Fatalf("QA primary = %v, want openai/gpt-6-luna first", qaModels)
 	}
 	if hasModel(qaModels, glmModel) {
 		t.Fatalf("QA candidate list still contains excluded model %s", glmModel)
 	}
-	if !hasModel(qaModels, "openai/gpt-6-luna") {
-		t.Fatalf("QA candidate list must contain openai/gpt-6-luna as fallback, got %v", qaModels)
+	if !hasModel(qaModels, "anthropic/claude-haiku-5.5") {
+		t.Fatalf("QA candidate list must contain anthropic/claude-haiku-5.5 as fallback, got %v", qaModels)
 	}
 	if hasModel(config.CuratedPaid, glmModel) {
 		t.Fatalf("curatedPaid = %v, must not contain %s", config.CuratedPaid, glmModel)
