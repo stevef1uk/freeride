@@ -59,21 +59,21 @@ rolePrepend:
     - "deepseek/deepseek-v4.1-flash-1214"
     - "cloudflare/llama-3.3-70b"
   polecat:
-    - "deepseek/deepseek-v4.1-flash-1214"
     - "anthropic/claude-haiku-5.5"
-    - "cloudflare/llama-3.3-70b"
+    - "openai/gpt-6-luna"
+    - "deepseek/deepseek-v4.1-flash-1214"
   planner:
-    - "deepseek/deepseek-v4.1-flash-1214"
     - "anthropic/claude-haiku-5.5"
-    - "cloudflare/llama-3.3-70b"
+    - "openai/gpt-6-luna"
+    - "deepseek/deepseek-v4.1-flash-1214"
   architect:
     - "anthropic/claude-haiku-5.5"
     - "openai/gpt-6-luna"
     - "deepseek/deepseek-v4.1-flash-1214"
   tester:
-    - "deepseek/deepseek-v4.1-flash-1214"
     - "anthropic/claude-haiku-5.5"
-    - "cloudflare/llama-3.3-70b"
+    - "openai/gpt-6-luna"
+    - "deepseek/deepseek-v4.1-flash-1214"
   qa:
     # Strong independent reviewer (separate from architect's claude-haiku-5.5
     # and polecat/planner's deepseek); GLM and minimax-m3.1-flash omitted due
@@ -83,9 +83,9 @@ rolePrepend:
     - "deepseek/deepseek-v4.1-flash-1214"
     - "mistralai/mistral-5-flash"
   setup:
-    - "deepseek/deepseek-v4.1-flash-1214"
     - "anthropic/claude-haiku-5.5"
-    - "cloudflare/llama-3.3-70b"
+    - "openai/gpt-6-luna"
+    - "deepseek/deepseek-v4.1-flash-1214"
 
 # OpenRouter free-model ranking boosts (substring match on model id)
 freeModelScoreBoost:
