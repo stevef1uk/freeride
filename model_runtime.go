@@ -339,11 +339,20 @@ func matchesAnyMarker(lower string, markers []string) bool {
 }
 
 // isNvidiaNIMModel reports whether a model ID should be routed to the NVIDIA
-// NIM API (integrate.api.nvidia.com). Models with a :free suffix are always
-// routed via OpenRouter instead, even if they carry an nvidia/ prefix.
+// NIM API (integrate.api.nvidia.com). Models with a :free suffix and OpenRouter
+// curatedPaid models (e.g. meta/muse-ember-1.1, mistralai/mistral-5-nano) are
+// always routed via OpenRouter instead.
 func isNvidiaNIMModel(model string) bool {
 	if strings.HasSuffix(model, ":free") {
 		return false
+	}
+	configMutex.RLock()
+	curatedPaid := globalModelsConfig.CuratedPaid
+	configMutex.RUnlock()
+	for _, paid := range curatedPaid {
+		if strings.EqualFold(paid, model) {
+			return false
+		}
 	}
 	return strings.HasPrefix(model, "nvidia/") ||
 		strings.HasPrefix(model, "meta/") ||

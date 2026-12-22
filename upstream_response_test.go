@@ -59,6 +59,28 @@ func TestIsQuotaOrCreditExhausted(t *testing.T) {
 	}
 }
 
+func TestIsNvidiaNIMModel_ExcludesCuratedPaidOpenRouterModels(t *testing.T) {
+	configMutex.Lock()
+	prev := globalModelsConfig.CuratedPaid
+	globalModelsConfig.CuratedPaid = []string{"meta/muse-ember-1.1", "mistralai/mistral-5-nano"}
+	configMutex.Unlock()
+	t.Cleanup(func() {
+		configMutex.Lock()
+		globalModelsConfig.CuratedPaid = prev
+		configMutex.Unlock()
+	})
+
+	if isNvidiaNIMModel("meta/muse-ember-1.1") {
+		t.Fatal("curatedPaid meta/muse-ember-1.1 must route via OpenRouter, not NVIDIA NIM")
+	}
+	if isNvidiaNIMModel("mistralai/mistral-5-nano") {
+		t.Fatal("curatedPaid mistralai/mistral-5-nano must route via OpenRouter, not NVIDIA NIM")
+	}
+	if !isNvidiaNIMModel("nvidia/nemotron-3.5-bolt-e4b") {
+		t.Fatal("expected nvidia/nemotron-3.5-bolt-e4b to route via NVIDIA NIM")
+	}
+}
+
 func TestNonStreamingBodyFailureFallsBack(t *testing.T) {
 	for _, path := range []string{"/v1/chat/completions", "/v1/messages", "/v1/responses"} {
 		t.Run(path, func(t *testing.T) {

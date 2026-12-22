@@ -300,6 +300,7 @@ curatedPaid:
 excludeModels:
   - "minimax/minimax-m3.1-flash:free"      # 404 Free period ended
   - "nvidia/nemotron-3.5-super-vl:free"    # Flaky VLM — inconsistent judge/review verdicts
+  - "nvidia/nemotron-3.5-decision-8b"      # NVIDIA NIM 404 page not found
   - "nvidia/nemotron-3.5-super-vl-120b-a12b" # ANALYSIS-ONLY — loops with unexecuted JSON
   - "google/gemini-2.5-flash-lite"        # TOO WEAK / Hallucinates on agent QA review tasks
   - "google/gemma-4-26b-a4b-it:free"      # Currently broken 401
