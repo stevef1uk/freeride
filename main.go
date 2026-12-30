@@ -151,14 +151,11 @@ func handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[DEBUG] Path: %s, isAnthropic: %v, isStream: %v", r.URL.Path, isAnthropic, isStream)
 	}
 
-	models, _ := fetchFreeModels()
-	nvidiaModels, _ := fetchNvidiaFreeModels()
-	cerebrasModels, _ := fetchCerebrasModels()
-	groqModels, _ := fetchGroqModels()
-	ollamaModels, _ := fetchOllamaCloudModels()
-
-	// Role-based routing detection
-	role := r.Header.Get("X-GasTown-Role")
+	// Role-based routing detection (prefer X-Slipway-Role, fall back to X-GasTown-Role)
+	role := strings.TrimSpace(r.Header.Get("X-Slipway-Role"))
+	if role == "" {
+		role = strings.TrimSpace(r.Header.Get("X-GasTown-Role"))
+	}
 	if role != "" && debugMode {
 		log.Printf("[DEBUG] Role-based routing detected: %s", role)
 	}
@@ -168,112 +165,136 @@ func handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	conf := globalModelsConfig
 	configMutex.RUnlock()
 
-	ctx := candidateContext{
-		originalModel:    originalModel,
-		role:             role,
-		conf:             conf,
-		models:           models,
-		nvidiaModels:     nvidiaModels,
-		cerebrasModels:   cerebrasModels,
-		groqModels:       groqModels,
-		ollamaModels:     ollamaModels,
-		allowPaid:        allowPaid,
-		allowIDE:         allowIDE,
-		allowLocalOpenAI: allowLocalOpenAI,
-		isCooldown:       isCooldown,
-		isExcluded:       isCandidateExcluded,
-		isComplexRequest: isComplex(bodyMap),
-	}
-	if role == "polecat" {
-		ctx.isComplexRequest = true
-	}
-
-	if debugMode && originalModel != "" {
-		log.Printf("[DEBUG] originalModel='%s', role='%s'", originalModel, role)
-	}
-
-	candidates := selectCandidates(ctx)
-
-	// If all are in cooldown, only try free models - never fall back to paid models
-	if len(candidates) == 0 {
-		log.Printf("[DEBUG] candidates empty, checking models: or=%s len(models)=%d len(nvidiaModels)=%d", originalModel, len(cachedFreeModels), len(cachedNvidiaModels))
-		// Filter to only tool-capable models for fallback
-		toolCapableNvidia := func() []nvidiaModel {
-			var filtered []nvidiaModel
-			for _, m := range cachedNvidiaModels {
-				if m.SupportsTools {
-					filtered = append(filtered, m)
-				}
-			}
-			return filtered
-		}()
-		// Fallback candidates must honor excludeModels too — otherwise
-		// analysis-only models (e.g. nemotron variants returning empty content)
-		// leak through precisely when the primary pool is exhausted.
-		if len(cachedFreeModels) > 0 && !isCooldown(cachedFreeModels[0].ID) && !isCandidateExcluded(cachedFreeModels[0].ID) {
-			candidates = append(candidates, cachedFreeModels[0].ID)
-			log.Printf("[DEBUG] using OpenRouter fallback: %s", cachedFreeModels[0].ID)
-		} else if len(toolCapableNvidia) > 0 && !isCooldown(toolCapableNvidia[0].ID) && !isCandidateExcluded(toolCapableNvidia[0].ID) {
-			candidates = append(candidates, toolCapableNvidia[0].ID)
-			log.Printf("[DEBUG] using NVIDIA tool-capable fallback: %s", toolCapableNvidia[0].ID)
-		} else if geminiDirectAvailable() {
-			for _, gm := range conf.GeminiModels {
-				if gm.ID == "" {
-					continue
-				}
-				if !isCooldown(gm.ID) && !isCandidateExcluded(gm.ID) {
-					candidates = append(candidates, gm.ID)
-				}
-			}
-			if len(candidates) > 0 {
-				log.Printf("[DEBUG] using Gemini API direct fallback candidates: %v", candidates)
-			}
-		}
-		if len(candidates) == 0 && allowLocalOpenAI && len(conf.LocalOpenAI) > 0 {
-			for _, lm := range conf.LocalOpenAI {
-				if lm.ID == "" {
-					continue
-				}
-				if !isCooldown(lm.ID) && !isCandidateExcluded(lm.ID) {
-					candidates = append(candidates, lm.ID)
-				}
-			}
-			if len(candidates) > 0 {
-				log.Printf("[DEBUG] using local OpenAI fallback candidates: %v", candidates)
-			}
-		}
+	strictMode := isStrictRoutingEnabled(conf)
+	var models []openRouterModel
+	var candidates []string
+	if strictMode {
+		var statusCode int
+		var errMsg string
+		candidates, statusCode, errMsg = selectStrictCandidates(role, conf, isCooldown, isCandidateExcluded)
 		if len(candidates) == 0 {
-			if allowPaid {
-				log.Printf("[DEBUG] All free models in cooldown, attempting paid fallback for role=%s", ctx.role)
-				// Try to select paid model candidates when allowPaid is set
-				paidCandidates := selectPaidCandidates(ctx, originalModel)
-				if len(paidCandidates) > 0 {
-					candidates = paidCandidates
-					log.Printf("[DEBUG] Paid fallback candidates selected: %v", candidates)
+			log.Printf("[STRICT] %s", errMsg)
+			writeStrictRoutingError(w, statusCode, errMsg)
+			return
+		}
+		if debugMode {
+			log.Printf("[DEBUG] Strict candidates for role=%s: %v", role, candidates)
+		}
+	} else {
+		models, _ = fetchFreeModels()
+		nvidiaModels, _ := fetchNvidiaFreeModels()
+		cerebrasModels, _ := fetchCerebrasModels()
+		groqModels, _ := fetchGroqModels()
+		ollamaModels, _ := fetchOllamaCloudModels()
+
+		ctx := candidateContext{
+			originalModel:    originalModel,
+			role:             role,
+			conf:             conf,
+			models:           models,
+			nvidiaModels:     nvidiaModels,
+			cerebrasModels:   cerebrasModels,
+			groqModels:       groqModels,
+			ollamaModels:     ollamaModels,
+			allowPaid:        allowPaid,
+			allowIDE:         allowIDE,
+			allowLocalOpenAI: allowLocalOpenAI,
+			isCooldown:       isCooldown,
+			isExcluded:       isCandidateExcluded,
+			isComplexRequest: isComplex(bodyMap),
+		}
+		if role == "polecat" {
+			ctx.isComplexRequest = true
+		}
+
+		if debugMode && originalModel != "" {
+			log.Printf("[DEBUG] originalModel='%s', role='%s'", originalModel, role)
+		}
+
+		candidates = selectCandidates(ctx)
+
+		// If all are in cooldown, only try free models - never fall back to paid models
+		if len(candidates) == 0 {
+			log.Printf("[DEBUG] candidates empty, checking models: or=%s len(models)=%d len(nvidiaModels)=%d", originalModel, len(cachedFreeModels), len(cachedNvidiaModels))
+			// Filter to only tool-capable models for fallback
+			toolCapableNvidia := func() []nvidiaModel {
+				var filtered []nvidiaModel
+				for _, m := range cachedNvidiaModels {
+					if m.SupportsTools {
+						filtered = append(filtered, m)
+					}
+				}
+				return filtered
+			}()
+			// Fallback candidates must honor excludeModels too — otherwise
+			// analysis-only models (e.g. nemotron variants returning empty content)
+			// leak through precisely when the primary pool is exhausted.
+			if len(cachedFreeModels) > 0 && !isCooldown(cachedFreeModels[0].ID) && !isCandidateExcluded(cachedFreeModels[0].ID) {
+				candidates = append(candidates, cachedFreeModels[0].ID)
+				log.Printf("[DEBUG] using OpenRouter fallback: %s", cachedFreeModels[0].ID)
+			} else if len(toolCapableNvidia) > 0 && !isCooldown(toolCapableNvidia[0].ID) && !isCandidateExcluded(toolCapableNvidia[0].ID) {
+				candidates = append(candidates, toolCapableNvidia[0].ID)
+				log.Printf("[DEBUG] using NVIDIA tool-capable fallback: %s", toolCapableNvidia[0].ID)
+			} else if geminiDirectAvailable() {
+				for _, gm := range conf.GeminiModels {
+					if gm.ID == "" {
+						continue
+					}
+					if !isCooldown(gm.ID) && !isCandidateExcluded(gm.ID) {
+						candidates = append(candidates, gm.ID)
+					}
+				}
+				if len(candidates) > 0 {
+					log.Printf("[DEBUG] using Gemini API direct fallback candidates: %v", candidates)
+				}
+			}
+			if len(candidates) == 0 && allowLocalOpenAI && len(conf.LocalOpenAI) > 0 {
+				for _, lm := range conf.LocalOpenAI {
+					if lm.ID == "" {
+						continue
+					}
+					if !isCooldown(lm.ID) && !isCandidateExcluded(lm.ID) {
+						candidates = append(candidates, lm.ID)
+					}
+				}
+				if len(candidates) > 0 {
+					log.Printf("[DEBUG] using local OpenAI fallback candidates: %v", candidates)
+				}
+			}
+			if len(candidates) == 0 {
+				if allowPaid {
+					log.Printf("[DEBUG] All free models in cooldown, attempting paid fallback for role=%s", ctx.role)
+					// Try to select paid model candidates when allowPaid is set
+					paidCandidates := selectPaidCandidates(ctx, originalModel)
+					if len(paidCandidates) > 0 {
+						candidates = paidCandidates
+						log.Printf("[DEBUG] Paid fallback candidates selected: %v", candidates)
+					} else {
+						log.Printf("[DEBUG] No paid candidates available, returning overloaded error")
+						w.Header().Set("Content-Type", "application/json")
+						w.WriteHeader(http.StatusServiceUnavailable)
+						w.Write([]byte(`{"error": {"type": "overloaded_error", "message": "All models currently unavailable. Please try again later."}}`))
+						return
+					}
 				} else {
-					log.Printf("[DEBUG] No paid candidates available, returning overloaded error")
+					log.Printf("[ERROR] All free models are in cooldown, refusing to fall back to paid model: %s", originalModel)
 					w.Header().Set("Content-Type", "application/json")
 					w.WriteHeader(http.StatusServiceUnavailable)
-					w.Write([]byte(`{"error": {"type": "overloaded_error", "message": "All models currently unavailable. Please try again later."}}`))
+					w.Write([]byte(`{"error": {"type": "overloaded_error", "message": "All free models are currently in cooldown. Please try again in 30 seconds."}}`))
 					return
 				}
-			} else {
-				log.Printf("[ERROR] All free models are in cooldown, refusing to fall back to paid model: %s", originalModel)
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusServiceUnavailable)
-				w.Write([]byte(`{"error": {"type": "overloaded_error", "message": "All free models are currently in cooldown. Please try again in 30 seconds."}}`))
-				return
 			}
 		}
+
+		var sharedModels map[string]bool
+		candidates, sharedModels = preferDifferentRoleModels(candidates, ctx)
+		_ = sharedModels
+	}
+	if debugMode {
+		log.Printf("[DEBUG] Final Candidates: %v", candidates)
 	}
 
-	candidates, sharedModels := preferDifferentRoleModels(candidates, ctx)
-	log.Printf("[DEBUG] Final Candidates: %v", candidates)
-
 	for i, candidate := range candidates {
-		if sharedModels[modelIdentity(candidate)] {
-			log.Printf("[DIVERSITY] role=%s using shared model %s as last resort; independent candidates unavailable or failed", role, candidate)
-		}
 		// Determine which API to use based on model prefix
 		var targetURL string
 		var apiKey string
@@ -360,7 +381,7 @@ func handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			targetURL = strings.TrimSuffix(host, "/") + "/v1/chat/completions"
 			apiKey = os.Getenv("OLLAMA_API_KEY")
 		} else {
-			targetURL = "https://openrouter.ai/api/v1/chat/completions"
+			targetURL = openRouterChatCompletionsURL
 			apiKey = os.Getenv("OPENROUTER_API_KEY")
 		}
 
@@ -590,6 +611,7 @@ func handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		// immediately and spend minutes generating the non-streaming body. Read
 		// it before marking success or writing downstream headers so read errors
 		// can fall back to another candidate instead of restarting the agent turn.
+		actualModel := candidate
 		if !isStream {
 			body, readErr := readUpstreamBody(resp)
 			if readErr != nil {
@@ -605,6 +627,7 @@ func handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Failed to read upstream body; see Freeride logs for details", http.StatusBadGateway)
 				return
 			}
+			actualModel = extractUpstreamModel(body, candidate)
 			costAccounting.accountResponse(body)
 			resp.Body = io.NopCloser(bytes.NewReader(body))
 			resp.Header.Del("Content-Encoding")
@@ -636,11 +659,20 @@ func handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			log.Printf("Model %s returned status %d. Skipping (not cooling down).", candidate, resp.StatusCode)
 		}
 
+		w.Header().Set("X-Freeride-Model", actualModel)
+		if originalModel != "" {
+			w.Header().Set("X-Freeride-Requested-Model", originalModel)
+		}
 		if costAccounting != nil {
 			w.Header().Set("X-Freeride-Cost-Accounting", costAccounting.accountingMode())
 			if costAccounting.accountingMode() == "unknown" {
 				w.Header().Set("X-Freeride-Budget-Warning", "Cost unknown: configure workflowPricing or provider-reported usage; Gas Town dollar limits cannot account for these calls.")
 			}
+		}
+		// In strict routing mode, preserve the upstream response model identifier instead of overwriting it.
+		responseOverrideModel := originalModel
+		if strictMode {
+			responseOverrideModel = ""
 		}
 		// Translate based on protocol
 		if resp.StatusCode == 200 {
@@ -652,15 +684,15 @@ func handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				}
 			} else if r.URL.Path == "/v1/responses" {
 				if isStream {
-					translateResponsesSSE(w, resp, originalModel)
+					translateResponsesSSE(w, resp, responseOverrideModel)
 				} else {
-					translateResponsesResponse(w, resp, originalModel)
+					translateResponsesResponse(w, resp, responseOverrideModel)
 				}
 			} else {
-				copyResponse(w, resp, originalModel)
+				copyResponse(w, resp, responseOverrideModel)
 			}
 		} else {
-			copyResponse(w, resp, originalModel)
+			copyResponse(w, resp, responseOverrideModel)
 		}
 		upCancel()
 		return
@@ -940,7 +972,9 @@ func copyResponse(w http.ResponseWriter, resp *http.Response, overrideModel stri
 	}
 
 	translated := translateResponse(bodyBytes, overrideModel)
-	log.Printf("[DEBUG] LLM Response: %s", string(translated))
+	if debugMode {
+		log.Printf("[DEBUG] LLM Response: %s", string(translated))
+	}
 
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(translated)))
 	w.WriteHeader(resp.StatusCode)
@@ -1738,6 +1772,8 @@ func main() {
 	flag.BoolVar(&allowPaid, "allow-paid", false, "Allow using paid models for complex requests or as fallback")
 	flag.BoolVar(&allowIDE, "allow-ide", false, "Allow using local IDE models as fallback")
 	flag.BoolVar(&allowLocalOpenAI, "allow-local-openai", false, "Enable localOpenAI fallback (after capable cloud) and blockSmallCloudWhenLocalGPU")
+	flag.BoolVar(&strictRoutingFlag, "strict-routing", false, "Strict routing mode: only use explicit roles.<role>.allowed_models without fallback")
+	flag.StringVar(&modelsConfigPath, "config", effectiveModelsConfigPath(), "Path to models.yaml configuration file")
 	port := flag.String("port", "", "Port to listen on (default: PORT env var or 11434)")
 	checkModels := flag.Bool("check-models", false, "Verify every models.yaml model against live provider catalogs (OpenRouter/Groq/Cerebras/NVIDIA) and report retired/missing ids")
 	applyModels := flag.Bool("apply-models", false, "With -check-models: back up models.yaml, propose replacements for missing models, ask for approval")
@@ -1771,6 +1807,8 @@ func main() {
 			handleVersion(w, r)
 		case "/api/budgets":
 			handleWorkflowBudgetStatus(w, r)
+		case "/api/config/status", "/v1/config/status":
+			handleConfigStatus(w, r)
 		case "/api/hello", "/v1/oauth/hello":
 			handleHello(w, r)
 		case "/v1/messages/count_tokens", "/v1/v1/messages/count_tokens":

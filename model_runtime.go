@@ -92,6 +92,9 @@ type modelClassificationConfig struct {
 }
 
 type modelsConfig struct {
+	Version                     int                               `yaml:"version,omitempty"`
+	StrictRouting               bool                              `yaml:"strict_routing,omitempty"`
+	Roles                       map[string]strictRoleConfig       `yaml:"roles,omitempty"`
 	WorkflowPricing             map[string]workflowTokenPrice     `yaml:"workflowPricing"`
 	CerebrasBudget              []string                          `yaml:"cerebrasBudget"`
 	CerebrasPerformance         []string                          `yaml:"cerebrasPerformance"`
@@ -137,27 +140,33 @@ func loadModelsConfig() {
 	configMutex.Lock()
 	defer configMutex.Unlock()
 
-	data, err := ioutil.ReadFile("models.yaml")
+	path := effectiveModelsConfigPath()
+	data, err := ioutil.ReadFile(path)
 	if err != nil {
-		log.Printf("[WARN] Failed to read models.yaml: %v. Proxy will not route until config exists.", err)
-		globalModelsConfig = modelsConfig{}
+		log.Printf("[WARN] Failed to read %s: %v. Keeping previous config.", path, err)
+		configLastError = fmt.Sprintf("read %s: %v", path, err)
 		return
 	}
 
 	var next modelsConfig
 	if err := yaml.Unmarshal(data, &next); err != nil {
-		log.Printf("[ERROR] Failed to parse models.yaml: %v", err)
+		log.Printf("[ERROR] Failed to parse %s: %v", path, err)
+		configLastError = fmt.Sprintf("parse %s: %v", path, err)
 		return
 	}
 	for model, price := range next.WorkflowPricing {
 		if err := price.validate(); err != nil {
 			log.Printf("[ERROR] Invalid workflowPricing[%q]: %v; keeping previous config", model, err)
+			configLastError = fmt.Sprintf("invalid workflowPricing[%q]: %v", model, err)
 			return
 		}
 	}
 	// Publish a fresh immutable snapshot, so removed prices do not survive reload
 	// and active requests never race with a map being updated in place.
 	globalModelsConfig = next
+	configHash = sha256Hex(data)
+	configLoadedAt = time.Now().UTC()
+	configLastError = ""
 	log.Printf("[INFO] Loaded %d Cerebras Budget, %d Cerebras Performance, %d Gemini direct, %d reliable free, %d NVIDIA, %d curated paid, %d IDE models, %d local OpenAI endpoints, %d role prepends, %d role local-first, %d local-excluded roles, %d local-GPU block ids, %d local-GPU block patterns, %d chat prefixes, %d tool-support markers, %d complex hints from config",
 		len(globalModelsConfig.CerebrasBudget), len(globalModelsConfig.CerebrasPerformance), len(globalModelsConfig.GeminiModels), len(globalModelsConfig.ReliableFree), len(globalModelsConfig.NvidiaReliable), len(globalModelsConfig.CuratedPaid), len(globalModelsConfig.IdeModels), len(globalModelsConfig.LocalOpenAI),
 		len(globalModelsConfig.RolePrepend), len(globalModelsConfig.RoleLocalFirst), len(globalModelsConfig.RoleLocalExclude), len(globalModelsConfig.BlockSmallCloudWhenLocalGPU.Models), len(globalModelsConfig.BlockSmallCloudWhenLocalGPU.Patterns),
@@ -188,10 +197,10 @@ const modelsConfigReloadPoll = 2 * time.Second
 // models.yaml leaves the previously-good config in place (loadModelsConfig does
 // not reset globalModelsConfig on a parse failure).
 func startModelsConfigWatcher() {
-	path := "models.yaml"
-	var lastMod time.Time
-	if fi, err := os.Stat(path); err == nil {
-		lastMod = fi.ModTime()
+	path := effectiveModelsConfigPath()
+	var lastHash string
+	if data, err := os.ReadFile(path); err == nil {
+		lastHash = sha256Hex(data)
 	}
 
 	reload := func(source string) {
@@ -199,7 +208,7 @@ func startModelsConfigWatcher() {
 		loadModelsConfig()
 		after := configRevision()
 		if before != after {
-			log.Printf("[INFO] models.yaml hot-reloaded (%s): config changed", source)
+			log.Printf("[INFO] %s hot-reloaded (%s): config changed", path, source)
 		}
 	}
 
@@ -208,7 +217,7 @@ func startModelsConfigWatcher() {
 	signal.Notify(sig, syscall.SIGHUP)
 	go func() {
 		for range sig {
-			log.Printf("[INFO] Received SIGHUP; reloading models.yaml")
+			log.Printf("[INFO] Received SIGHUP; reloading %s", path)
 			reload("SIGHUP")
 		}
 	}()
@@ -216,15 +225,16 @@ func startModelsConfigWatcher() {
 	go func() {
 		for {
 			time.Sleep(modelsConfigReloadPoll)
-			fi, err := os.Stat(path)
+			data, err := os.ReadFile(path)
 			if err != nil {
 				continue
 			}
-			if fi.ModTime().Equal(lastMod) {
+			h := sha256Hex(data)
+			if h == lastHash {
 				continue
 			}
-			lastMod = fi.ModTime()
-			log.Printf("[INFO] models.yaml changed; hot-reloading")
+			lastHash = h
+			log.Printf("[INFO] %s changed; hot-reloading", path)
 			reload("change")
 		}
 	}()
@@ -235,6 +245,9 @@ func startModelsConfigWatcher() {
 func configRevision() string {
 	configMutex.RLock()
 	defer configMutex.RUnlock()
+	if configHash != "" {
+		return configHash
+	}
 	return fmt.Sprintf("%d:%d:%d:%d:%d",
 		len(globalModelsConfig.RolePrependBeforeOriginal),
 		len(globalModelsConfig.RolePrepend),
