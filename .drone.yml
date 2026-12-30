@@ -1,0 +1,49 @@
+kind: pipeline
+type: docker
+name: freeride-slipway-arm64
+
+platform:
+  os: linux
+  arch: arm64
+
+steps:
+  - name: test
+    image: golang:1.26-bookworm
+    commands:
+      - go vet ./...
+      - go test ./...
+
+  - name: build-push-freeride
+    image: alpine:3.21
+    volumes:
+      - name: docker
+        path: /var/run/docker.sock
+    commands:
+      - apk add --no-cache docker-cli
+      - SHORT_SHA="$(printf '%s' "$DRONE_COMMIT_SHA" | cut -c1-12)"
+      - '[ -n "$$SHORT_SHA" ] || SHORT_SHA="dev"'
+      - echo "$docker_password" | docker login -u "$docker_username" --password-stdin 192.168.1.63:3000
+      - docker build --platform linux/arm64 -f Dockerfile.slipway -t "192.168.1.63:3000/stevef/freeride:$$SHORT_SHA-arm64" -t "192.168.1.63:3000/stevef/freeride:strict-arm64" .
+      - docker push "192.168.1.63:3000/stevef/freeride:$$SHORT_SHA-arm64"
+      - docker push "192.168.1.63:3000/stevef/freeride:strict-arm64"
+      - docker inspect --format='{{index .RepoDigests 0}}' "192.168.1.63:3000/stevef/freeride:$$SHORT_SHA-arm64"
+    environment:
+      docker_username:
+        from_secret: docker_username
+      docker_password:
+        from_secret: docker_password
+    depends_on:
+      - test
+
+volumes:
+  - name: docker
+    host:
+      path: /run/user/1000/docker.sock
+
+trigger:
+  event:
+    - push
+    - custom
+  branch:
+    - main
+    - master

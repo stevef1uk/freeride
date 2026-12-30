@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1.7
+# Dedicated arm64 Dockerfile for Slipway's freeride-paid instance (built by Drone CI).
+FROM golang:1.26-bookworm AS builder
+
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY *.go ./
+ARG TARGETOS=linux
+ARG TARGETARCH=arm64
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags="-s -w" -o /out/freeride .
+
+FROM alpine:3.21
+
+RUN apk add --no-cache ca-certificates tzdata curl \
+    && addgroup -g 1000 app && adduser -D -u 1000 -G app app
+
+WORKDIR /app
+COPY --from=builder /out/freeride /usr/local/bin/freeride
+COPY k3s/models.yaml /app/models.yaml
+RUN chown -R app:app /app
+
+USER 1000:1000
+EXPOSE 11434
+ENV PORT=11434
+
+ENTRYPOINT ["/usr/local/bin/freeride"]
